@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>QUIZ DO JEGUE - 5 VIDAS</title>
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; font-family: sans-serif; -webkit-tap-highlight-color: transparent; }
+        body { background:#000; color:#bc13fe; height:100vh; width:100vw; display:flex; justify-content:center; align-items:center; overflow:hidden; touch-action: pan-y; }
+        
+        .tela { display:none; text-align:center; width:100%; height:100%; padding:20px; flex-direction:column; justify-content:center; position: relative; z-index: 1; }
+        .ativa { display:flex !important; }
+        
+        h1 { font-size:2.5rem; text-shadow:0 0 10px #bc13fe; margin-bottom:15px; }
+        
+        button { background:none; color:#bc13fe; border:2px solid #bc13fe; padding:15px; margin:5px; border-radius:10px; font-weight:bold; font-size:1.1rem; cursor:pointer; position: relative; z-index: 100; outline:none; }
+        button:active { background:#bc13fe !important; color:#000 !important; }
+
+        .alt { display:block !important; width:100%; padding:18px; margin:8px 0; background:#080808; border:1px solid #bc13fe; color:#fff; text-align:left; font-size:1.1rem; z-index: 100; }
+
+        .barra { width:100%; height:12px; background:#111; border:1px solid #bc13fe; margin:15px 0; border-radius:10px; overflow:hidden; }
+        #timer-fill { width:100%; height:100%; background:#bc13fe; }
+        
+        .rank-box { background:#000; border:1px solid #bc13fe; height:280px; overflow-y:auto; margin-bottom:10px; border-radius:8px; }
+        table { width:100%; border-collapse:collapse; color:#fff; }
+        td { padding:12px; border-bottom:1px solid #222; }
+        
+        .voce { background:rgba(188,19,254,0.3); font-weight:bold; color:#00ff00; }
+        
+        #modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.98); z-index:9999; justify-content:center; align-items:center; }
+        .modal-content { background:#000; border:3px solid #f00; padding:25px; width:90%; text-align:center; color:#f00; border-radius:20px; }
+        
+        .engrenagem { position:fixed; top:15px; right:15px; opacity:0.3; font-size:1.5rem; color:#bc13fe; z-index: 5000; }
+        input { background:#000; border:1px solid #bc13fe; color:#bc13fe; padding:12px; width:100%; border-radius:8px; text-align:center; margin-bottom:15px; font-size:1.2rem; outline:none; }
+    </style>
+</head>
+<body>
+
+    <div class="engrenagem" onclick="abrirAdm()">⚙️</div>
+    <div id="modal"><div class="modal-content" id="m-corpo"></div></div>
+
+    <div id="t-capa" class="tela ativa">
+        <h1>JEGUE QUIZ</h1>
+        <button onclick="irPara('t-nome')">JOGAR</button>
+        <button onclick="verRank()">RANKING</button>
+    </div>
+
+    <div id="t-nome" class="tela">
+        <h1>TEU NOME?</h1>
+        <input type="text" id="nick" maxlength="10" placeholder="Digite aqui...">
+        <button onclick="iniciar()">CONFIRMAR</button>
+    </div>
+
+    <div id="t-jogo" class="tela">
+        <div style="display:flex; justify-content:space-between; font-weight:bold; font-size:1.1rem;">
+            <span id="txt-nome"></span> <span id="txt-vidas" style="color:#f00"></span>
+        </div>
+        <div class="barra"><div id="timer-fill"></div></div>
+        <h3 id="txt-pergunta" style="min-height:60px; color:#fff"></h3>
+        <div id="opcoes">
+            <button class="alt" id="opt0" onclick="check(0)"></button>
+            <button class="alt" id="opt1" onclick="check(1)"></button>
+            <button class="alt" id="opt2" onclick="check(2)"></button>
+        </div>
+    </div>
+
+    <div id="t-rank" class="tela">
+        <h1>RANKING</h1>
+        <div class="rank-box"><table><tbody id="lista-rank"></tbody></table></div>
+        <button onclick="location.reload()">VOLTAR AO INÍCIO</button>
+    </div>
+
+    <script>
+        let vidas, acertos, indice, nome, timer, tRestante, block = false, idSessao, perguntasSorteio;
+        
+        const bancoPerguntas = [
+            {q:"Qual planeta é o mais próximo do Sol?", o:["Marte", "Vênus", "Mercúrio"], c:2},
+            {q:"Continentes na Terra?", o:["5", "6", "7"], c:1},
+            {q:"Maior animal terrestre?", o:["Girafa", "Elefante", "Baleia"], c:1},
+            {q:"Cor da esmeralda?", o:["Azul", "Verde", "Vermelho"], c:1},
+            {q:"Quem pintou a Mona Lisa?", o:["Van Gogh", "Da Vinci", "Picasso"], c:1},
+            {q:"Satélite natural da Terra?", o:["Marte", "Lua", "Sol"], c:1},
+            {q:"Lados de um triângulo?", o:["3", "4", "5"], c:0},
+            {q:"Metal mais caro?", o:["Ouro", "Prata", "Ródio"], c:2},
+            {q:"Maior oceano?", o:["Atlântico", "Pacífico", "Índico"], c:1},
+            {q:"Cores do arco-íris?", o:["5", "7", "9"], c:1},
+            {q:"Língua do Brasil?", o:["Espanhol", "Português", "Inglês"], c:1},
+            {q:"Fórmula da água?", o:["H2O", "CO2", "O2"], c:0},
+            {q:"Menor país?", o:["Vaticano", "Malta", "Mônaco"], c:0},
+            {q:"Rio mais longo?", o:["Nilo", "Amazonas", "Mississipi"], c:1},
+            {q:"Jegue e Burro?", o:["Sim", "Não", "Talvez"], c:1}
+        ];
+
+        function embaralhar(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function irPara(id) {
+            document.querySelectorAll('.tela').forEach(t => t.classList.remove('ativa'));
+            const alvo = document.getElementById(id);
+            if(alvo) alvo.classList.add('ativa');
+        }
+
+        function abrirAdm() {
+            clearInterval(timer);
+            document.getElementById('modal').style.display = 'flex';
+            document.getElementById('m-corpo').innerHTML = `
+                <h1 style="color:red">ADM</h1>
+                <input type="password" id="p-adm" style="border-color:red;color:red">
+                <button onclick="checkAdm()">ENTRAR</button>
+                <button onclick="fecharModal()">VOLTAR</button>
+            `;
+        }
+
+        function checkAdm() {
+            if(document.getElementById('p-adm').value === "cucabeludo") {
+                document.getElementById('m-corpo').innerHTML = `
+                    <h1 style="color:red">MESTRE</h1>
+                    <button style="background:red;color:white" onclick="localStorage.clear();location.reload()">LIMPAR RANK</button>
+                    <button onclick="fecharModal()">VOLTAR</button>
+                `;
+            } else { fecharModal(); }
+        }
+
+        function fecharModal() { document.getElementById('modal').style.display='none'; if(indice>0) rodarTimer(); }
+
+        function iniciar() {
+            nome = document.getElementById('nick').value.toUpperCase() || "PLAYER";
+            indice=0; acertos=0; vidas=5; idSessao=Date.now(); // AGORA 5 VIDAS
+            perguntasSorteio = embaralhar([...bancoPerguntas]);
+            document.getElementById('txt-nome').textContent = nome;
+            irPara('t-jogo');
+            renderQ();
+        }
+
+        function renderQ() {
+            if(vidas <= 0 || indice >= perguntasSorteio.length) return fim();
+            block = false;
+            document.getElementById('txt-vidas').textContent = "❤ HP: " + vidas;
+            const q = perguntasSorteio[indice];
+            document.getElementById('txt-pergunta').innerText = (indice+1)+". "+q.q;
+            for(let i=0; i<3; i++) document.getElementById('opt'+i).innerText = q.o[i];
+            tRestante = 100;
+            rodarTimer();
+        }
+
+        function rodarTimer() {
+            clearInterval(timer);
+            timer = setInterval(() => {
+                tRestante -= 2.0; // Velocidade do timer
+                document.getElementById('timer-fill').style.width = tRestante + "%";
+                if(tRestante <= 0) { clearInterval(timer); check(-1); }
+            }, 100);
+        }
+
+        function check(i) {
+            if(block) return; 
+            block = true; 
+            clearInterval(timer);
+            
+            if(i !== perguntasSorteio[indice].c) {
+                vidas--;
+            } else {
+                acertos++;
+            }
+            
+            indice++;
+            document.getElementById('txt-vidas').textContent = "❤ HP: " + vidas;
+            
+            if(vidas <= 0) setTimeout(fim, 200);
+            else setTimeout(renderQ, 200);
+        }
+
+        function fim() {
+            clearInterval(timer);
+            let r = JSON.parse(localStorage.getItem('RK_FINAL_V5') || "[]");
+            r.push({n:nome, p:acertos, id:idSessao});
+            r.sort((a,b)=>b.p-a.p);
+            localStorage.setItem('RK_FINAL_V5', JSON.stringify(r.slice(0,10)));
+            verRank();
+        }
+
+        function verRank() {
+            irPara('t-rank');
+            const l = document.getElementById('lista-rank');
+            let r = JSON.parse(localStorage.getItem('RK_FINAL_V5') || "[]");
+            l.innerHTML = r.map((u, i) => {
+                const eMe = u.id == idSessao;
+                return `<tr class="${eMe ? 'voce' : ''}">
+                    <td>${i+1}º</td>
+                    <td>${u.n}${eMe ? ' (VOCÊ)' : ''}</td>
+                    <td>${u.p} PTS</td>
+                </tr>`;
+            }).join('');
+        }
+    </script>
+</body>
+</html>
